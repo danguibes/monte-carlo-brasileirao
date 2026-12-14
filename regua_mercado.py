@@ -24,7 +24,7 @@ import pandas as pd
 import requests
 from scipy.optimize import brentq
 
-from model import DixonColes
+from model import DixonColes, indices
 
 URL = "https://www.football-data.co.uk/new/BRA.csv"
 UA = {"User-Agent": "Mozilla/5.0 (brasileirao-mc; uso pessoal)"}
@@ -109,8 +109,8 @@ def main():
             continue
         times = sorted(set(g.Home) | set(g.Away))
         idx = {t: i for i, t in enumerate(times)}
-        H = g.Home.map(idx).to_numpy()
-        A = g.Away.map(idx).to_numpy()
+        H = indices(g.Home, idx)
+        A = indices(g.Away, idx)
         GH = g.HG.to_numpy(int)
         GA = g.AG.to_numpy(int)
         Y = g.y.to_numpy()

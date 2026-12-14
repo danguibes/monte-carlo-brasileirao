@@ -15,6 +15,35 @@ from scipy.stats import poisson
 MAXG = 10  # teto de gols por time na grade de placares
 
 
+def indices(nomes, idx):
+    """Times -> posicoes, como INTEIROS, inclusive quando a lista esta vazia.
+
+    `serie.map(idx).to_numpy()` so devolve inteiro porque o pandas INFERE o
+    dtype do resultado. Sobre uma serie vazia nao ha o que inferir, e cada
+    versao decide de um jeito: aqui (pandas 2.3.3) sai int64 e funciona; no
+    runner do Actions saiu object, e numpy recusa array nao-inteiro como
+    indice.
+
+    O campeonato acabou em 02/12/2026 e nao sobrou jogo para simular. A partir
+    dali foram 21 execucoes seguidas morrendo em
+
+        IndexError: arrays used as indices must be of integer (or boolean) type
+
+    sem que nada no modelo estivesse errado. Depender de inferencia sobre
+    vazio e o defeito; a versao do pandas so escolheu o dia.
+
+    Um time fora do modelo vira NaN no mapa, e NaN convertido para inteiro
+    escolheria um time qualquer em silencio. Aqui isso aborta com o nome.
+    """
+    nomes = pd.Series(list(nomes), dtype=object)
+    pos = nomes.map(idx)
+    if pos.isna().any():
+        raise KeyError(f"time fora do modelo: {sorted(set(nomes[pos.isna()]))}")
+    if not len(pos):
+        return np.empty(0, dtype=np.int64)
+    return pos.to_numpy(dtype=np.int64)
+
+
 def tau(gh, ga, lh, la, rho):
     """Correcao de dependencia nos quatro placares baixos."""
     t = np.ones_like(lh, dtype=float)

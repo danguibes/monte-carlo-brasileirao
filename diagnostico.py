@@ -11,7 +11,7 @@ Tres perguntas, tres medicoes:
 """
 import numpy as np
 import pandas as pd
-from model import MAXG
+from model import MAXG, indices
 from run import load, fit_model, tabela
 
 N = 3000
@@ -24,8 +24,8 @@ def main():
 
     # ---------- A. o placar modal ----------
     rem = matches[~matches.played].reset_index(drop=True)
-    hi = rem.home.map(dc.idx).to_numpy()
-    ai = rem.away.map(dc.idx).to_numpy()
+    hi = indices(rem.home, dc.idx)
+    ai = indices(rem.away, dc.idx)
     grid = dc.score_grid(hi, ai)
     g = np.arange(MAXG + 1)
     GH, GA = np.meshgrid(g, g, indexing="ij")

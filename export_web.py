@@ -11,7 +11,7 @@ from datetime import datetime, timezone, timedelta
 import sys
 import numpy as np
 import pandas as pd
-from model import DixonColes, MAXG
+from model import DixonColes, MAXG, indices
 from fetch_globo import NOMES as _NOMES
 from run import load, fit_model
 
@@ -33,8 +33,8 @@ def main():
         rem = (rem.assign(_o=rem.data.fillna("9999"))
                   .sort_values(["_o", "home"]).drop(columns="_o"))
     rem = rem.reset_index(drop=True)
-    hi = rem.home.map(dc.idx).to_numpy()
-    ai = rem.away.map(dc.idx).to_numpy()
+    hi = indices(rem.home, dc.idx)
+    ai = indices(rem.away, dc.idx)
 
     grid = dc.score_grid(hi, ai)[:, :GMAX + 1, :GMAX + 1]
     grid = grid / grid.sum(axis=(1, 2), keepdims=True)
@@ -113,12 +113,19 @@ def main():
     glossario(dc, matches, rem, grid, payload)
 
     # controle: a grade truncada ainda soma 1 e preserva o 1X2 do modelo cheio?
-    full = dc.probs_1x2(hi, ai)
-    g = np.arange(GMAX + 1)
-    GH, GA = np.meshgrid(g, g, indexing="ij")
-    trunc = np.stack([grid[:, GH > GA].sum(1), grid[:, GH == GA].sum(1),
-                      grid[:, GH < GA].sum(1)], 1)
-    print(f"erro maximo do truncamento em 1X2: {np.abs(full - trunc).max()*100:.4f} p.p.")
+    #
+    # Sem jogo restante nao ha grade para conferir, e `.max()` de um array
+    # vazio levanta ValueError. O controle NAO desaparece calado — some um
+    # controle em silencio e ninguem nota que parou de conferir.
+    if len(hi):
+        full = dc.probs_1x2(hi, ai)
+        g = np.arange(GMAX + 1)
+        GH, GA = np.meshgrid(g, g, indexing="ij")
+        trunc = np.stack([grid[:, GH > GA].sum(1), grid[:, GH == GA].sum(1),
+                          grid[:, GH < GA].sum(1)], 1)
+        print(f"erro maximo do truncamento em 1X2: {np.abs(full - trunc).max()*100:.4f} p.p.")
+    else:
+        print("controle do truncamento: temporada encerrada, nao ha jogo a conferir")
 
 
 def glossario(dc, matches, rem, grid, payload):
@@ -127,8 +134,26 @@ def glossario(dc, matches, rem, grid, payload):
     p = matches[matches.played]
     gh = p.home_goals.to_numpy(int)
     ga = p.away_goals.to_numpy(int)
-    hi = rem.home.map(dc.idx).to_numpy()
-    ai = rem.away.map(dc.idx).to_numpy()
+    # SOBRE QUAIS JOGOS O VERBETE FALA.
+    #
+    # Ele nasceu falando dos jogos que faltam, e com a temporada encerrada nao
+    # ha nenhum: `grid.reshape(0, -1)` nem chega a rodar, porque numpy nao
+    # infere o -1 de um array de tamanho zero. Foi o segundo defeito do fim de
+    # temporada, logo atras do IndexError do mapeamento.
+    #
+    # Apagar o verbete seria perder a licao, que continua inteira: a moda de
+    # uma grade de 81 placares engana do mesmo jeito. Entao ele passa a falar
+    # dos jogos DA TEMPORADA — e o texto diz isso, em vez de manter a palavra
+    # "faltam" sobre um numero que mudou de significado.
+    if len(rem):
+        hi = indices(rem.home, dc.idx)
+        ai = indices(rem.away, dc.idx)
+        quais = "que faltam"
+    else:
+        hi = indices(p.home, dc.idx)
+        ai = indices(p.away, dc.idx)
+        grid = dc.score_grid(hi, ai)
+        quais = "da temporada"
     p1x2 = dc.probs_1x2(hi, ai)
 
     subs = {
@@ -145,6 +170,7 @@ def glossario(dc, matches, rem, grid, payload):
         "__PMAND__": f"{p1x2[:,0].mean()*100:.1f}".replace(".", ","),
         "__NEMP__": f"{int((p1x2.argmax(1) == 1).sum())}",
         "__NREM__": f"{len(hi)}",
+        "__QUAISJOGOS__": quais,
     }
 
     # moda dos placares: gerada, nao chutada

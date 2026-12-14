@@ -4,3 +4,6 @@ __pycache__/
 data/page.html
 data/globo.json
 out/*_cond.csv
+
+.atual.log
+.final.log

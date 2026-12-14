@@ -186,6 +186,79 @@ em casa por time; com amostra assim, o ajuste transforma sequência de sorte em
 "caldeirão". O 4,15x do Grêmio é a cara de uma descoberta e quase certamente
 não é nada.
 
+## O fim da temporada quebrou três coisas, e nenhuma era o modelo
+
+O Brasileirão de 2026 acabou em **02/12**, na 38ª rodada. A última publicação
+boa foi às 06:10 daquele dia — antes da rodada final. Depois dela vieram **21
+execuções agendadas seguidas, todas falhando**, até o cron ser desligado em
+13/12. Durante onze dias a página pública mostrou um campeonato em andamento,
+com probabilidades para uma rodada que já tinha acontecido.
+
+As três falhas são da mesma família: **código que nunca tinha visto "zero jogos
+restantes"**, porque esse estado só existe num dia por ano.
+
+**1. `IndexError: arrays used as indices must be of integer type`.** O
+mapeamento time → posição era `serie.map(idx).to_numpy()`, e o dtype do
+resultado vinha de **inferência** do pandas. Sobre uma série vazia não há o que
+inferir: nesta máquina sai `int64` e funciona; no runner saiu `object`, e numpy
+recusa. Depender de inferência sobre vazio é o defeito — a versão do pandas só
+escolheu o dia. Agora há `model.indices()`, que **declara** o dtype em vez de
+torcer por ele, e que aborta com o nome do time quando ele não está no modelo,
+em vez de virar a posição 0 em silêncio.
+
+**2. `cannot reshape array of size 0`.** O glossário é gerado, não escrito à
+mão, e um verbete inteiro falava dos "jogos que faltam". Apagá-lo perderia a
+lição, que continua valendo — a moda de uma grade de 81 placares engana do
+mesmo jeito. Então ele passou a falar dos **jogos da temporada**, e o texto diz
+isso: o número mudou de significado, e a palavra mudou junto.
+
+**3. `zero-size array to reduction`.** O controle do truncamento da grade não
+tinha o que conferir. Ele agora **anuncia** que não conferiu, em vez de sumir —
+controle que desaparece calado é pior que controle nenhum, porque ninguém nota
+que parou de conferir.
+
+### E a quarta, que era a pior
+
+O passo da Wikipedia vinha acusando **CONTRADIÇÃO** — a defesa mais forte do
+projeto, duas fontes independentes conferidas jogo a jogo, reprovando. E os
+dados estavam **certos**.
+
+Terminado o campeonato, a tabela da Wikipedia ganha dois enfeites que não
+existem durante a temporada: `Flamengo (C)`, com o marcador de campeão colado
+no **nome**, e `44[c]`, com nota de rodapé colada no **número**. O nome com
+marcador não casa com a matriz de confrontos, que diz `Flamengo`, e o join
+devolvia `NaN` só para o campeão: dezenove times batendo e o vigésimo
+"contradizendo".
+
+O sintoma é o pior tipo possível — **a conferência reprovando com o dado
+certo** —, porque a reação natural é marcar o passo como tolerado e seguir. Foi
+o que aconteceu. A defesa do projeto ficou desligada justamente no único dia em
+que a tabela final importava.
+
+A limpeza é de faixa estreita de propósito (parênteses com 1 a 3 letras
+maiúsculas no fim do nome), e o teste confere os **dois** sentidos: o que
+precisa sair, e o que não pode sair — `Athletico Paranaense` e
+`Red Bull Bragantino` ficam intactos. Uma regex larga demais faria o mesmo
+estrago com o sinal trocado.
+
+### O desligamento mora no repositório
+
+De 13/12 14:36 até o commit que acompanha este texto, a rotina esteve desligada
+pelo botão *Disable workflow* da interface do GitHub. Isso funciona e não
+deixa rastro: não aparece no diff, não tem data, não diz por quê, e some da
+memória de quem voltar em abril.
+
+Agora os dois crons estão **comentados nos arquivos**, com instrução de como
+religar. E os dois estão amarrados: descomentar o cron de `atualizar.yml` sem
+descomentar o de `manter-vivo.yml` devolve o problema inteiro, porque a
+publicação no Pages sai por artefato e **não cria commit** — o repositório
+completa 60 dias sem atividade com a rotina rodando todo dia, e o Actions
+desliga a rotina.
+
+O `pip install` também perdeu o `--quiet`, e passou a imprimir as versões. O
+defeito 1 foi causado por uma mudança de versão, e o log não dizia qual era:
+**diagnosticar custou mais que consertar.**
+
 ## Limitações, medidas e não escondidas
 
 1. **Poder preditivo por jogo é fraco.** `validate.py` divide os jogos

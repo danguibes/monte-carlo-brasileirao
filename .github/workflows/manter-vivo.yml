@@ -30,11 +30,19 @@ name: manter o cron vivo
 # acontecido. Um workflow desabilitado nao roda, entao ele nao consegue avisar
 # de si mesmo — este arquivo empurra, mas quem confere e aquele comando.
 
+# DESLIGADO EM 13/12/2026, junto com o cron do "atualizar e publicar".
+#
+# Este arquivo existe para impedir que a regra dos 60 dias desabilite um
+# workflow AGENDADO. Sem nenhum agendamento no repositorio, ele passaria a
+# existir so para manter a si mesmo vivo — um commit por mes, para nada.
+#
+# RELIGUE JUNTO COM O OUTRO. Em 2027, descomentar o cron de atualizar.yml sem
+# descomentar este devolve o problema inteiro: a publicacao no Pages sai por
+# artefato e NAO cria commit, entao o repositorio completa 60 dias sem
+# atividade com a rotina rodando todo dia, e o Actions desliga a rotina.
 on:
-  schedule:
-    # Semanal, em minuto quebrado: o agendador do Actions e best-effort e
-    # atrasa horas na hora cheia. Licao ja paga neste repo.
-    - cron: "41 9 * * 1"
+  # schedule:
+  #   - cron: "41 9 * * 1"
   workflow_dispatch:
     inputs:
       forcar:

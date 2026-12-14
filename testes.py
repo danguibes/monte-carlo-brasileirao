@@ -84,6 +84,129 @@ def teste_placar_parcial_nao_vaza():
                  pd.isna(r.home_goals) and pd.isna(r.away_goals))
 
 
+def teste_marcadores_de_fim_de_temporada():
+    """A Wikipedia so suja nome e numero quando o campeonato acaba.
+
+    Em 02/12/2026 a tabela passou a trazer "Flamengo (C)" e "44[c]". O nome com
+    marcador nao casa com a matriz de confrontos, que diz "Flamengo", e o join
+    devolvia NaN so para o campeao: 19 times batendo e o vigesimo acusando
+    CONTRADICAO.
+
+    O sintoma e o pior tipo — a conferencia cruzada reprovando com os dados
+    CERTOS —, porque a reacao natural e tolerar o passo. Foi o que aconteceu, e
+    a defesa do projeto ficou desligada no unico dia em que a tabela final
+    importava.
+
+    Testado nos dois sentidos: o que PRECISA sair, e o que NAO PODE sair.
+    """
+    import pandas as pd
+
+    from parse_data import limpar_nome, limpar_numero
+
+    ok = True
+    for sujo, limpo in [("Flamengo (C)", "Flamengo"),
+                        ("Chapecoense (R)", "Chapecoense"),
+                        ("Time (C) (R)", "Time"),
+                        ("Mirassol[c]", "Mirassol"),
+                        ("  Palmeiras  ", "Palmeiras")]:
+        ok &= check(f"nome {sujo!r} -> {limpo!r}", limpar_nome(sujo) == limpo,
+                    repr(limpar_nome(sujo)))
+
+    # O QUE NAO PODE SAIR. Uma regex larga demais comeria parte de nome real, e
+    # o estrago seria o mesmo de antes com o sinal trocado.
+    for intacto in ["Athletico Paranaense", "Red Bull Bragantino",
+                    "Atletico Mineiro", "Vasco da Gama"]:
+        ok &= check(f"nome {intacto!r} fica intacto",
+                    limpar_nome(intacto) == intacto, repr(limpar_nome(intacto)))
+
+    n = limpar_numero(pd.Series(["44[c]", "82", " 75 "]))
+    ok &= check("numero com nota de rodape vira inteiro",
+                list(n) == [44, 82, 75] and str(n.dtype).startswith("int"),
+                f"{list(n)} {n.dtype}")
+
+    # Texto de verdade tem que explodir, nao virar zero em silencio.
+    try:
+        limpar_numero(pd.Series(["quarenta"]))
+        ok &= check("texto que nao e numero aborta", False, "passou calado")
+    except Exception:
+        ok &= check("texto que nao e numero aborta", True)
+    return ok
+
+
+def teste_temporada_encerrada():
+    """Com a temporada inteira jogada, nao sobra jogo para simular.
+
+    Em 02/12/2026 o Brasileirao acabou, e a rotina diaria morreu 21 vezes
+    seguidas em
+
+        IndexError: arrays used as indices must be of integer (or boolean) type
+
+    O modelo estava certo; quem errou foi o mapeamento time -> posicao. Ele
+    dependia do dtype que o pandas INFERE ao mapear uma serie, e sobre serie
+    VAZIA nao ha o que inferir: aqui sai int64 e funciona, no runner saiu
+    object e numpy recusa.
+
+    RESSALVA DE PODER. Nesta maquina este teste passava ANTES do conserto —
+    o pandas daqui infere inteiro. Ele so tem poder onde a inferencia e outra,
+    que e exatamente o ambiente que quebrou. Esta aqui porque roda no Actions
+    a cada execucao, e porque o fim de temporada volta todo ano.
+
+    O que nao depende de versao, e por isso vale em qualquer maquina: o
+    contrato de `indices` e devolver int64, e e isso que se confere abaixo —
+    nao o que o pandas resolveu inferir.
+    """
+    import numpy as np
+    import pandas as pd
+
+    from model import DixonColes, indices
+
+    ok = True
+    times = ["A", "B", "C", "D"]
+    idx = {t: i for i, t in enumerate(times)}
+
+    vazio = pd.Series(["A", "B"], dtype=object).iloc[:0]
+    saida = indices(vazio, idx)
+    ok &= check("indices devolve int64 mesmo com a lista vazia",
+                saida.dtype == np.int64 and len(saida) == 0, str(saida.dtype))
+
+    # O ponto onde quebrou: numpy aceitando o resultado como indice.
+    att = np.zeros(len(times))
+    try:
+        att[saida]
+        ok &= check("numpy aceita o resultado vazio como indice", True)
+    except Exception as e:
+        ok &= check("numpy aceita o resultado vazio como indice", False, repr(e))
+
+    # Time fora do modelo nao pode virar posicao 0 em silencio.
+    try:
+        indices(pd.Series(["A", "Z"]), idx)
+        ok &= check("time fora do modelo aborta", False, "passou calado")
+    except KeyError:
+        ok &= check("time fora do modelo aborta", True)
+
+    # Ponta a ponta: ajusta num campeonato minusculo e simula ZERO jogos.
+    import run as R
+    jogos = pd.DataFrame({
+        "home": ["A", "B", "C", "D", "A", "C"],
+        "away": ["B", "C", "D", "A", "C", "B"],
+        "home_goals": [1, 2, 0, 1, 3, 1],
+        "away_goals": [0, 1, 0, 2, 1, 1],
+        "played": [True] * 6})
+    dc = DixonColes(times).fit(indices(jogos.home, idx), indices(jogos.away, idx),
+                              jogos.home_goals.to_numpy(), jogos.away_goals.to_numpy())
+    rem = jogos[~jogos.played].reset_index(drop=True)
+    base = R.tabela(jogos).set_index("team").reindex(times)
+    try:
+        sim = R.simulate(dc, rem, {"pts": base.pts.to_numpy(),
+                                   "v": base.v.to_numpy(),
+                                   "gp": base.gp.to_numpy(),
+                                   "gc": base.gc.to_numpy()}, n=50, seed=1)
+        ok &= check("simula temporada encerrada sem quebrar", True)
+    except Exception as e:
+        ok &= check("simula temporada encerrada sem quebrar", False, repr(e))
+    return ok
+
+
 def teste_devig_shin():
     """Shin tem que FAZER alguma coisa. A primeira versao passava a
     probabilidade ja normalizada onde a formula pede a bruta, a raiz sumia do
@@ -108,6 +231,7 @@ def teste_devig_shin():
 if __name__ == "__main__":
     print("invariantes:")
     tudo = all([teste_fuso(), teste_estados(), teste_placar_parcial_nao_vaza(),
-                teste_devig_shin()])
+                teste_temporada_encerrada(),
+                teste_marcadores_de_fim_de_temporada(), teste_devig_shin()])
     print("\n" + ("todos passaram" if tudo else "HA FALHA — nao publique"))
     sys.exit(0 if tudo else 1)

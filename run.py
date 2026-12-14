@@ -7,7 +7,7 @@
 import argparse, os, sys
 import numpy as np
 import pandas as pd
-from model import DixonColes, MAXG, recency_weights
+from model import DixonColes, MAXG, indices, recency_weights
 
 # Criterios de desempate da CBF, na ordem: pontos, vitorias, saldo, gols pro.
 # Do 5o em diante (confronto direto, cartoes) o desempate e sorteado.
@@ -67,8 +67,8 @@ def fit_model(matches, half_life):
     p = matches[matches.played].reset_index(drop=True)
     if half_life is not None:
         p = p.sort_values("data").reset_index(drop=True)
-    h = p.home.map(dc.idx).to_numpy()
-    a = p.away.map(dc.idx).to_numpy()
+    h = indices(p.home, dc.idx)
+    a = indices(p.away, dc.idx)
     gh = p.home_goals.to_numpy(int)
     ga = p.away_goals.to_numpy(int)
     dc.fit(h, a, gh, ga, w=recency_weights(len(p), half_life))
@@ -107,8 +107,8 @@ def simulate(dc, rem, base, n, seed=1, forced=None):
     forced: dict {indice_do_jogo: "H"|"D"|"A"} para probabilidade condicional.
     """
     rng = np.random.default_rng(seed)
-    hi = rem.home.map(dc.idx).to_numpy()
-    ai = rem.away.map(dc.idx).to_numpy()
+    hi = indices(rem.home, dc.idx)
+    ai = indices(rem.away, dc.idx)
     grid = dc.score_grid(hi, ai)
     g = np.arange(MAXG + 1)
     GH, GA = np.meshgrid(g, g, indexing="ij")

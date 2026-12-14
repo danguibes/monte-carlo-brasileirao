@@ -8,6 +8,37 @@ PAGE = "Campeonato Brasileiro de Futebol de 2026 - Série A"
 UA = {"User-Agent": "brasileirao-mc/0.1 (modelo pessoal)"}
 SCORE = re.compile(r"^\s*(\d+)\s*[–—\-]\s*(\d+)\s*$")
 
+# MARCADORES QUE SO EXISTEM NO FIM DA TEMPORADA.
+#
+# Enquanto o campeonato roda, a tabela da Wikipedia traz nome limpo e numero
+# limpo. Terminado, ela ganha duas coisas que quebraram a conferencia cruzada
+# em 02/12/2026:
+#
+#   "Flamengo (C)"  — marcador de campeao colado no NOME. O join com a matriz
+#                     de confrontos, que diz "Flamengo", devolvia NaN so para
+#                     ele; 19 times batiam e o vigesimo "contradizia".
+#   "44[c]"         — nota de rodape colada no NUMERO, que vira texto.
+#
+# O sintoma era o pior possivel: a conferencia acusava CONTRADICAO justamente
+# quando os dados estavam certos, e o passo virava tolerado. A defesa do
+# projeto — duas fontes independentes concordando — ficou desligada no unico
+# dia em que a tabela final importava.
+#
+# A faixa e estreita de proposito: so parenteses com 1 a 3 letras maiusculas
+# no FIM do nome. "(C)", "(R)", "(A)". Nome de clube nao tem isso.
+QUALIFICADOR = re.compile(r"(?:\s*\([A-Z]{1,3}\))+\s*$")
+NOTA_RODAPE = re.compile(r"\[[^\]]*\]")
+
+
+def limpar_nome(x):
+    return QUALIFICADOR.sub("", NOTA_RODAPE.sub("", str(x))).strip()
+
+
+def limpar_numero(serie):
+    """Tira nota de rodape e devolve inteiro. Falha alto se sobrar texto."""
+    return pd.to_numeric(serie.astype(str).str.replace(NOTA_RODAPE, "", regex=True)
+                         .str.strip(), errors="raise").astype(int)
+
 
 def fetch_html(cache="data/page.html", refresh=False):
     import os
@@ -34,7 +65,7 @@ def pick_tables(html):
 def build(matrix, standings):
     # mapa sigla (colunas da matriz) -> nome completo (linhas da matriz)
     codes = [c for c in matrix.columns[1:]]
-    names = [str(n).strip() for n in matrix.iloc[:, 0]]
+    names = [limpar_nome(n) for n in matrix.iloc[:, 0]]
     assert len(codes) == len(names) == 20, (len(codes), len(names))
     code_of = dict(zip(names, codes))
 
@@ -56,7 +87,15 @@ def build(matrix, standings):
     st = standings.rename(columns={"Equipevde": "team", "Pos": "pos", "Pts": "pts",
                                    "J": "j", "V": "v", "E": "e", "D": "d",
                                    "GP": "gp", "GC": "gc", "SG": "sg"})
-    st["team"] = st["team"].str.strip()
+    sujos = {t: limpar_nome(t) for t in st["team"] if limpar_nome(t) != str(t).strip()}
+    if sujos:
+        # Visivel, nao silencioso: se um dia isto apagar parte de um nome de
+        # verdade, o aviso e a unica chance de alguem perceber.
+        print("marcadores de fim de temporada removidos do nome: "
+              + ", ".join(f"{a!r} -> {b!r}" for a, b in sujos.items()))
+    st["team"] = st["team"].map(limpar_nome)
+    for col in ("pos", "pts", "j", "v", "e", "d", "gp", "gc"):
+        st[col] = limpar_numero(st[col])
     st = st[["pos", "team", "pts", "j", "v", "e", "d", "gp", "gc", "sg"]]
     return matches, st, code_of
 

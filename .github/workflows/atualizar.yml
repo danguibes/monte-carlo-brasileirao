@@ -1,16 +1,25 @@
 name: atualizar e publicar
 
-# Roda todo dia de manhã (08:00 em Brasília) e a qualquer momento pelo botão.
+# SÓ PELO BOTÃO, desde 13/12/2026. O Brasileirão de 2026 acabou na 38ª rodada,
+# em 02/12, e não há o que atualizar todo dia até abril.
+#
+# O desligamento mora AQUI, no repositório, e não no botão "Disable workflow"
+# da interface — que foi onde ele esteve entre 13/12 14:36 e este commit. Um
+# estado guardado só na interface não aparece no diff, não tem data, não diz
+# por quê, e some da memória de quem voltar em 2027.
+#
+# PARA RELIGAR NA TEMPORADA DE 2027: descomente as duas linhas de cron abaixo.
+# Elas estão em minuto quebrado de propósito — o agendador do Actions é
+# best-effort e atrasa muito na hora cheia, que é quando todo mundo agenda.
+# Medido neste repo: o cron das 11:00 UTC disparou às 14:50, 3h50 de atraso. A
+# segunda tentativa cobre o dia em que a primeira for engolida.
+#
 # Se as duas fontes divergirem, atualizar.py sai com erro, o job falha e o
 # Pages continua servindo a última versão boa — que é o comportamento certo.
 on:
-  schedule:
-    # O agendador do Actions é best-effort e atrasa muito na hora cheia, que é
-    # quando todo mundo agenda. Medido neste repo: o cron das 11:00 UTC disparou
-    # às 14:50 — 3h50 de atraso. Minuto quebrado pega menos fila, e a segunda
-    # tentativa cobre o dia em que a primeira for engolida.
-    - cron: "23 11 * * *"
-    - cron: "23 15 * * *"
+  # schedule:
+  #   - cron: "23 11 * * *"
+  #   - cron: "23 15 * * *"
   workflow_dispatch:
 
 permissions:
@@ -36,8 +45,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      # SEM --quiet, e com a lista no fim. O projeto quebrou em 02/12/2026
+      # porque o código dependia do dtype que o pandas INFERE de um container
+      # vazio, e a versão do runner mudou de ideia. O log não dizia qual versão
+      # era: diagnosticar levou mais tempo do que consertar.
       - name: instalar dependências
-        run: pip install --quiet numpy pandas scipy requests beautifulsoup4 lxml
+        run: |
+          pip install numpy pandas scipy requests beautifulsoup4 lxml
+          echo "--- versões em uso ---"
+          pip list --format=freeze | grep -E "^(numpy|pandas|scipy|requests|beautifulsoup4|lxml)="
 
       # Falha de fonte nao bloqueia a publicacao: a pagina sai com os dados da
       # ultima busca boa, e a data deles fica visivel no topo do site.
